@@ -144,12 +144,16 @@ class Audio2MathWindow(QMainWindow):
         main.addLayout(top)
 
         self.tabs = QTabWidget()
-        self.plot_view = PlotViewer()
+        self.plot_views = {}
+        for tab_name, plot_mode in (("Waveform", "Waveform"), ("Fourier", "Spectrum"),
+                                    ("FFT", "Spectrum"), ("Spectrogram", "Spectrogram")):
+            viewer = PlotViewer()
+            viewer.set_mode(plot_mode)
+            viewer.point_selected.connect(self._show_point)
+            self.plot_views[tab_name] = viewer
+            self.tabs.addTab(viewer, tab_name)
+        self.plot_view = self.plot_views["Waveform"]
         self.raw_view = RawDataViewer()
-        self.tabs.addTab(self.plot_view, "Waveform")
-        self.tabs.addTab(self.plot_view, "Fourier")
-        self.tabs.addTab(self.plot_view, "FFT")
-        self.tabs.addTab(self.plot_view, "Spectrogram")
         self.tabs.addTab(self.raw_view, "Raw Data")
         self.tabs.currentChanged.connect(self._tab_changed)
         main.addWidget(self.tabs, 1)
@@ -165,7 +169,6 @@ class Audio2MathWindow(QMainWindow):
         outer.addWidget(sidebar)
         outer.addWidget(content, 1)
         self.setCentralWidget(root)
-        self.plot_view.point_selected.connect(self._show_point)
         self.select_view("Waveform")
 
     @staticmethod
@@ -185,7 +188,8 @@ class Audio2MathWindow(QMainWindow):
         try:
             self.audio = load_audio(filename)
             self.file_label.setText(Path(filename).name)
-            self.plot_view.set_audio(self.audio)
+            for viewer in self.plot_views.values():
+                viewer.set_audio(self.audio)
             self.raw_view.set_audio(self.audio)
             self._update_summary()
             self.statusBar().showMessage(f"Loaded {Path(filename).name}", 5000)
@@ -218,9 +222,6 @@ class Audio2MathWindow(QMainWindow):
     def _tab_changed(self, index: int):
         names = ["Waveform", "Fourier", "FFT", "Spectrogram", "Raw Data"]
         name = names[index]
-        if index < 4:
-            mode = "Spectrum" if name in ("Fourier", "FFT") else name
-            self.plot_view.set_mode(mode)
         self.view_buttons["Spectrum"].setChecked(index in (1, 2))
         self.view_buttons["Spectrogram"].setChecked(index == 3)
         self.view_buttons["Raw Data"].setChecked(index == 4)
@@ -253,7 +254,9 @@ class Audio2MathWindow(QMainWindow):
         if not filename:
             return
         try:
-            exporter = ImageExporter(self.plot_view.plot.plotItem)
+            names = ["Waveform", "Fourier", "FFT", "Spectrogram"]
+            current_view = self.plot_views[names[self.tabs.currentIndex()]]
+            exporter = ImageExporter(current_view.plot.plotItem)
             exporter.export(filename)
             self.statusBar().showMessage(f"Saved {filename}", 5000)
         except Exception as exc:
